@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>سفرة عوافي - v10</title>
+<style>
+:root{
+  --bg:#fbf7f2;
+  --card:#fff;
+  --accent:#007a3d;
+  --pal-red:#ce1126;
+  --muted:#666;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;padding:0;font-family:Tahoma, sans-serif;background:linear-gradient(180deg,#fff,#f6efe8);color:#222}
+.container{width:100%;max-width:420px;margin:12px auto;background:var(--card);border-radius:16px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,0.08);position:relative;overflow:hidden;min-height:calc(100vh - 24px);display:flex;flex-direction:column}
+.header{display:flex;align-items:center;justify-content:center;padding-top:6px}
+h1{margin:0;font-size:26px;color:var(--pal-red);font-weight:800}
+.intro{margin-top:18px;padding:14px;border-radius:12px;background:linear-gradient(180deg,#fff,#faf7f6);text-align:center}
+.controls-row{display:flex;gap:12px;justify-content:center;margin-top:14px}
+.btn{background:var(--accent);color:white;border:none;padding:10px 14px;border-radius:10px;cursor:pointer;font-size:15px}
+.btn.secondary{background:transparent;border:2px solid var(--accent);color:var(--accent)}
+
+/* center start screen vertically */
+#start-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;flex:1 1 auto}
+
+/* game UI hidden initially */
+.info-bar{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:8px;background:#fbfbfb;border-radius:10px;border:1px solid rgba(0,0,0,0.03)}
+#order-display{min-height:68px;font-size:36px;display:flex;gap:12px;align-items:center;justify-content:center;border-radius:14px;border:2px dashed #eee;padding:12px;background:linear-gradient(180deg,rgba(255,255,255,0.6),#fafafa);position:relative;margin-top:12px}
+.order-item{opacity:0;transform:translateY(20px) scale(.95);display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:48px;border-radius:12px;font-size:34px;transition:all .3s ease}
+.order-item.show{opacity:1;transform:translateY(0) scale(1)}
+.order-hidden{font-size:26px;color:#999}
+
+.grid-area{margin-top:12px;max-height:260px;overflow:auto;padding-right:6px}
+#game-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding-bottom:8px;align-content:start}
+.food-item{background:linear-gradient(180deg,#fff,#fbfbfb);border-radius:12px;padding:10px;height:72px;display:flex;align-items:center;justify-content:center;font-size:34px;cursor:pointer;user-select:none;border:1px solid rgba(0,0,0,0.06);transition:transform .12s ease}
+.food-item:hover{transform:translateY(-6px) scale(1.02);box-shadow:0 18px 36px rgba(0,0,0,0.08)}
+.food-item.correct{background:linear-gradient(180deg,#eafbe9,#d1f3d5);transform:scale(1.03)}
+.food-item.wrong{animation:shake .35s linear;filter:grayscale(.4);background:linear-gradient(180deg,#fff2f2,#ffecec)}
+@keyframes shake{0%{transform:translateX(0)}25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-6px)}100%{transform:translateX(0)}}
+
+/* bottom restart button visible during game */
+#restart-btn{display:none;margin:18px auto 8px auto;background:var(--accent);color:white;padding:10px 16px;border-radius:10px;border:none;cursor:pointer;display:block;font-size:15px}
+
+/* wrong modal */
+#wrong-modal{position:fixed;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.45);z-index:1300;opacity:0;pointer-events:none;transition:opacity .18s ease}
+#wrong-modal.show{opacity:1;pointer-events:auto}
+#wrong-modal .card{background:white;padding:18px;border-radius:14px;max-width:360px;width:92%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.18)}
+.score-number{font-size:28px;font-weight:800;margin-top:12px}
+
+/* hide top score badge on start screen */
+#score-badge{display:none}
+
+/* responsive tweaks */
+@media(max-width:420px){ .container{padding:12px} #game-grid{grid-template-columns:repeat(3,1fr)} .food-item{height:64px;font-size:30px} }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>سفرة عوافي</h1>
+  </div>
+
+  <div id="start-screen">
+    <div class="intro">
+      <p>احفظ الاطباق و رتبها بسرعة و اكسب خصم علي طلبك من عوافي</p>
+    </div>
+    <div class="controls-row">
+      <button class="btn" id="start-visible-btn">ابدأ</button>
+      <button class="btn secondary" id="sound-toggle">الصوت تشغيل</button>
+    </div>
+  </div>
+
+  <!-- game area hidden initially -->
+  <div id="game-ui" style="display:none;flex-direction:column">
+    <div class="info-bar" id="info-bar" style="display:flex">
+      <div>المستوى <span id="level-cnt">1</span></div>
+      <div id="timer-display" style="font-weight:800;color:#b71c1c">03</div>
+    </div>
+
+    <div id="order-display" style="display:none">
+      <div id="order-items" style="display:flex;gap:12px;align-items:center;justify-content:center"></div>
+      <div id="order-hidden" class="order-hidden hidden">؟ ؟ ؟</div>
+    </div>
+
+    <div class="grid-area" id="grid-area" style="display:none">
+      <div id="game-grid"></div>
+    </div>
+
+    <button id="restart-btn">ابدأ من جديد</button>
+  </div>
+</div>
+
+<!-- wrong modal -->
+<div id="wrong-modal" aria-hidden="true">
+  <div class="card">
+    <h2>حظ اوفر</h2>
+    <div class="score-number" id="modal-score">0</div>
+    <div style="margin-top:16px">
+      <button class="btn" id="modal-restart">ابدأ من جديد</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// items
+const allItems = [
+  {id:'mql', label:'مقلوبة', emoji:'🍲'},
+  {id:'mskhn', label:'مسخن', emoji:'🥙'},
+  {id:'tabbouleh', label:'تبولة', emoji:'🥗'},
+  {id:'fattoush', label:'فتوش', emoji:'🥗'},
+  {id:'saj', label:'مناقيش', emoji:'🥯'},
+  {id:'dolma', label:'محشي', emoji:'🍆'},
+  {id:'kebab', label:'كباب', emoji:'🍢'},
+  {id:'kabseh', label:'كبسة', emoji:'🍚'},
+  {id:'maqluba', label:'مقلوبة مخصوص', emoji:'🍲'},
+  {id:'shrb', label:'شوربة', emoji:'🍛'}
+]
+
+let level = 1, score = 0, currentOrder = [], playerSelection = []
+
+// timer handle kept in outer scope so we can always clear it
+let levelTimer = null
+
+// dom refs
+const startVisibleBtn = document.getElementById('start-visible-btn')
+const soundToggle = document.getElementById('sound-toggle')
+const startScreen = document.getElementById('start-screen')
+const gameUi = document.getElementById('game-ui')
+const orderItems = document.getElementById('order-items')
+const orderHidden = document.getElementById('order-hidden')
+const grid = document.getElementById('game-grid')
+const levelCnt = document.getElementById('level-cnt')
+const restartBtn = document.getElementById('restart-btn')
+const wrongModal = document.getElementById('wrong-modal')
+const modalScore = document.getElementById('modal-score')
+const modalRestart = document.getElementById('modal-restart')
+const timerDisplay = document.getElementById('timer-display')
+const orderDisplay = document.getElementById('order-display')
+const gridArea = document.getElementById('grid-area')
+const infoBar = document.getElementById('info-bar')
+
+// audio stub
+let audioEnabled = true
+const AudioCtx = window.AudioContext || window.webkitAudioContext
+let ctx = null
+function ensureCtx(){ if(!ctx) ctx = new AudioCtx() }
+function playClick(){ if(!audioEnabled) return; ensureCtx(); const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='triangle'; o.frequency.value=900; g.gain.value=0.05; o.connect(g); g.connect(ctx.destination); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.06); o.stop(ctx.currentTime + 0.08) }
+function playSuccess(){ if(!audioEnabled) return; ensureCtx(); const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='sine'; o.frequency.value=880; g.gain.value=0.06; o.connect(g); g.connect(ctx.destination); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.09); o.stop(ctx.currentTime + 0.11) }
+function playFail(){ if(!audioEnabled) return; ensureCtx(); const o=ctx.createOscillator(); const g=ctx.createGain(); o.type='sawtooth'; o.frequency.value=260; g.gain.value=0.12; o.connect(g); g.connect(ctx.destination); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14); o.stop(ctx.currentTime + 0.16) }
+
+// helper to clear any running timers and animations reliably
+function clearLevelTimer(){
+  if(levelTimer){
+    clearInterval(levelTimer)
+    levelTimer = null
+  }
+}
+
+// update HUD
+function updateHUD(){ levelCnt.innerText = level }
+
+// start game
+function startGame(){
+  // clear any leftover timers/animations from previous session
+  clearLevelTimer()
+  // hide start screen, show game UI
+  startScreen.style.display = 'none'
+  gameUi.style.display = 'flex'
+  orderDisplay.style.display = 'none'
+  gridArea.style.display = 'none'
+  restartBtn.style.display = 'block'
+  wrongModal.classList.remove('show')
+  level = 1; score = 0; playerSelection = []
+  updateHUD()
+  playLevel()
+}
+
+// ensure restart from anywhere clears timers then restarts clean
+function restartGame(){
+  clearLevelTimer()
+  wrongModal.classList.remove('show')
+  level = 1; score = 0; playerSelection = []
+  updateHUD()
+  playLevel()
+}
+
+// attach listeners
+startVisibleBtn.addEventListener('click', startGame)
+restartBtn.addEventListener('click', restartGame)
+modalRestart.addEventListener('click', restartGame)
+soundToggle.addEventListener('click', ()=>{ audioEnabled = !audioEnabled; soundToggle.innerText = audioEnabled ? 'الصوت تشغيل' : 'الصوت طافي'; if(audioEnabled && ctx && ctx.state==='suspended') ctx.resume() })
+
+// timer functions
+let timerInterval = null
+function startLevelTimer(seconds){
+  // always clear previous timer first
+  if(timerInterval) clearInterval(timerInterval)
+  let secondsLeft = seconds
+  timerDisplay.innerText = String(secondsLeft).padStart(2,'0')
+  timerInterval = setInterval(()=>{
+    secondsLeft--
+    timerDisplay.innerText = String(secondsLeft).padStart(2,'0')
+    if(secondsLeft <= 0){
+      clearInterval(timerInterval)
+      timerInterval = null
+      // failure by timeout
+      disableGridClicks()
+      playFail()
+      showWrongModal()
+    }
+  },1000)
+  // also track as levelTimer for outside operations
+  levelTimer = timerInterval
+}
+
+function disableGridClicks(){ Array.from(grid.children).forEach(c=>c.onclick=null) }
+
+// main gameplay - similar to previous but safer with timers cleared
+function playLevel(){
+  // clear any existing timer so nothing leaks between levels
+  if(timerInterval) { clearInterval(timerInterval); timerInterval = null }
+  level = Math.max(1, level)
+  updateHUD()
+  grid.innerHTML = ''; orderItems.innerHTML = ''; orderHidden.classList.add('hidden'); playerSelection = []
+  const itemsCount = Math.min(3 + Math.floor(level*0.9), 7)
+  currentOrder = []
+  for(let i=0;i<itemsCount;i++) currentOrder.push(allItems[Math.floor(Math.random()*allItems.length)])
+  // show order quickly
+  currentOrder.forEach((it, idx)=>{
+    const span = document.createElement('div'); span.className='order-item'; span.innerText = it.emoji; span.title = it.label; orderItems.appendChild(span)
+    setTimeout(()=>{ span.classList.add('show'); playClick() }, 120*idx)
+  })
+  orderDisplay.style.display = 'flex'
+  // display then hide then show grid
+  const displayTime = Math.max(600, 1600 - level*160)
+  setTimeout(()=>{
+    Array.from(orderItems.children).forEach((c,i)=>{ setTimeout(()=>{ c.classList.remove('show'); c.style.opacity='0' }, i*25) })
+    setTimeout(()=>{ orderHidden.classList.remove('hidden'); showGrid() }, 100 + currentOrder.length*30)
+  }, displayTime)
+}
+
+function showGrid(){
+  grid.innerHTML = ''
+  const combined = []
+  currentOrder.forEach(it=> combined.push(it))
+  const extrasCount = Math.min(12 - combined.length, 10)
+  for(let i=0;i<extrasCount;i++) combined.push(allItems[Math.floor(Math.random()*allItems.length)])
+  const gridItems = combined.sort(()=>Math.random()-0.5).slice(0,12)
+  gridItems.forEach(item=>{
+    const div = document.createElement('div'); div.className='food-item'; div.innerText=item.emoji; div.title=item.label; div.onclick = ()=> handleClick(item, div); grid.appendChild(div)
+  })
+  // show grid and grid area
+  gridArea.style.display = 'block'
+  // start timer for this level; seconds drop with level to increase difficulty
+  const levelSeconds = Math.max(2, 5 - Math.floor(level/2))
+  startLevelTimer(levelSeconds)
+}
+
+function handleClick(item, element){
+  playClick(); if(navigator.vibrate) navigator.vibrate(18)
+  const expected = currentOrder[playerSelection.length]
+  if(item.id === expected.id || item.emoji === expected.emoji){
+    element.classList.add('correct'); element.onclick=null; playerSelection.push(item); playSuccess()
+    if(playerSelection.length === currentOrder.length){
+      // success complete level
+      if(timerInterval){ clearInterval(timerInterval); timerInterval = null }
+      const base = 30 + Math.floor(level*6)
+      score += base; level++; updateHUD(); spawnConfetti(window.innerWidth/2, 120); setTimeout(playLevel,600)
+    }
+  } else {
+    element.classList.add('wrong'); playFail(); disableGridClicks(); if(timerInterval){ clearInterval(timerInterval); timerInterval = null } setTimeout(()=> showWrongModal(),360)
+  }
+}
+
+function showWrongModal(){ modalScore.innerText = score; wrongModal.classList.add('show') }
+
+// confetti minimal reused
+const confettiCanvas = document.createElement('canvas'); confettiCanvas.style.position='fixed'; confettiCanvas.style.left=0; confettiCanvas.style.top=0; confettiCanvas.style.width='100%'; confettiCanvas.style.height='100%'; confettiCanvas.style.pointerEvents='none'; document.body.appendChild(confettiCanvas); const confettiCtx = confettiCanvas.getContext('2d'); function resizeCanvas(){ confettiCanvas.width=window.innerWidth; confettiCanvas.height=window.innerHeight } window.addEventListener('resize', resizeCanvas); resizeCanvas(); let confettiParts=[]; function spawnConfetti(x,y){ for(let i=0;i<30;i++){ confettiParts.push({x:x,y:y,vx:(Math.random()-0.5)*6,vy:(Math.random()-2)*6,size:Math.random()*6+4,color:['#ffd54f','#ff8a65','#a5d6a7','#90caf9','#f48fb1'][Math.floor(Math.random()*5)],life:60+Math.random()*40}) } if(!confAnim) runConfetti() } let confAnim=false; function runConfetti(){ confAnim=true; function step(){ confettiCtx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height); for(let i=confettiParts.length-1;i>=0;i--){ const p=confettiParts[i]; p.x+=p.vx; p.y+=p.vy; p.vy+=0.18; confettiCtx.fillStyle=p.color; confettiCtx.fillRect(p.x,p.y,p.size,p.size); p.life--; if(p.life<=0||p.y>confettiCanvas.height+20) confettiParts.splice(i,1) } if(confettiParts.length>0) requestAnimationFrame(step); else confAnim=false } requestAnimationFrame(step) }
+
+// resume audio on click
+document.addEventListener('click', ()=>{ if(ctx && ctx.state==='suspended') ctx.resume() })
+
+</script>
+</body>
+</html>
